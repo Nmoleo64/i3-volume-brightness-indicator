@@ -2,9 +2,9 @@
 
 # See README.md for usage instructions
 bar_color="#b3cfa7"
-volume_step=1
-brightness_step=2.5
-max_volume=100
+volume_step=5
+brightness_step=5
+max_volume=125
 
 # Uses regex to get volume from pactl
 function get_volume {
@@ -18,7 +18,11 @@ function get_mute {
 
 # Uses regex to get brightness from xbacklight
 function get_brightness {
-    xbacklight | grep -Po '[0-9]{1,3}' | head -n 1
+    light | grep -Po '[0-9]{1,3}' | head -n 1
+}
+
+function get_mic_status {
+    pactl get-source-mute @DEFAULT_SOURCE@ | grep -Po '(?<=Mute: )(yes|no)'
 }
 
 # Returns a mute icon, a volume-low icon, or a volume-high icon, depending on the volume
@@ -31,6 +35,15 @@ function get_volume_icon {
         volume_icon=""
     else
         volume_icon=""
+    fi
+}
+
+function get_mic_icon {
+    mute=$(get_mic_status)
+    if [ "$mute" == "yes" ] ; then
+        mic_icon=""
+    else
+        mic_icon=""
     fi
 }
 
@@ -51,6 +64,18 @@ function show_brightness_notif {
     brightness=$(get_brightness)
     get_brightness_icon
     dunstify -t 1000 -r 2593 -u normal "$brightness_icon $brightness%" -h int:value:$brightness -h string:hlcolor:$bar_color
+}
+
+function show_mic_notif {
+    micmute=$(get_mic_status)
+    get_mic_icon
+    if [ "$micmute" == "no" ] ; then
+        perc=$(pactl get-source-volume @DEFAULT_SOURCE@ | grep -Po '\d{2}%' | head -n 1)
+        dunstify -t 1000 -r 2593 -u normal "$mic_icon $perc" -h int:value:$perc -h string:hlcolor:$bar_color
+    else
+        dunstify -t 1000 -r 2593 -u normal "$mic_icon mute" 
+    fi
+    # -h int:value:$brightness -h string:hlcolor:$bar_color
 }
 
 # Main function - Takes user input, "volume_up", "volume_down", "brightness_up", or "brightness_down"
@@ -81,13 +106,20 @@ case $1 in
 
     brightness_up)
     # Increases brightness and displays the notification
-    xbacklight -inc $brightness_step -time 0 
+    light -A $brightness_step
     show_brightness_notif
     ;;
 
     brightness_down)
     # Decreases brightness and displays the notification
-    xbacklight -dec $brightness_step -time 0
+    light -U $brightness_step
     show_brightness_notif
     ;;
+
+    mic_toggle)
+    pactl set-source-mute @DEFAULT_SOURCE@ toggle
+    # show_brightness_notif
+    show_mic_notif
+    ;;
 esac
+
